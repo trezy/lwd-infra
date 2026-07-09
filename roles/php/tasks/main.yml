@@ -1,0 +1,34 @@
+---
+- name: Install PHP-FPM and WordPress extensions
+  ansible.builtin.apt:
+    name:
+      - "php{{ php_version }}-fpm"
+      - "php{{ php_version }}-mysql"
+      - "php{{ php_version }}-curl"
+      - "php{{ php_version }}-gd"
+      - "php{{ php_version }}-mbstring"
+      - "php{{ php_version }}-xml"
+      - "php{{ php_version }}-zip"
+      - "php{{ php_version }}-intl"
+      - "php{{ php_version }}-imagick"
+    state: present
+
+- name: Configure FPM pool (bounded workers)
+  ansible.builtin.template:
+    src: www.conf.j2
+    dest: "/etc/php/{{ php_version }}/fpm/pool.d/www.conf"
+    mode: "0644"
+  notify: restart php-fpm
+
+- name: Deploy FPM-only hardening ini (NOT applied to CLI)
+  ansible.builtin.template:
+    src: zz-hardening.ini.j2
+    dest: "/etc/php/{{ php_version }}/fpm/conf.d/99-hardening.ini"
+    mode: "0644"
+  notify: restart php-fpm
+
+- name: Ensure php-fpm running
+  ansible.builtin.service:
+    name: "php{{ php_version }}-fpm"
+    state: started
+    enabled: true

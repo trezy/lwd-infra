@@ -1,0 +1,47 @@
+# --- platform ---
+php_version: "8.5"   # Ubuntu 26.04 native default (8.3 would require the ondrej PPA)
+timezone: "UTC"
+swap_size_mb: 2048
+swappiness: 20
+
+# --- fail2ban allowlist (space-separated IPs/CIDRs never banned) ---
+fail2ban_ignoreip: "184.60.28.14"   # admin source IP; add others as needed
+
+# --- site ---
+wp_domain: "littlewolfdigital.com"
+wp_aliases: ["www.littlewolfdigital.com"]
+wp_docroot: "/var/www/littlewolfdigital.com"
+wp_db_name: "wordpress"
+wp_db_user: "wp"
+wp_admin_email: "tre@trezy.com"
+
+# --- memory caps ---
+fpm_pm: "ondemand"
+fpm_max_children: 6
+fpm_process_idle_timeout: "10s"
+php_memory_limit: "256M"
+mariadb_innodb_buffer_pool_mb: 128
+
+# --- old box (migration source) ---
+old_host: "137.184.31.220"
+old_wp_path: "/var/www/littlewolfdigital.com"
+
+# --- WordPress content (reinstalled fresh, pinned) ---
+wp_theme: "ixion"           # treated as stock; installed from repo/zip
+wp_plugins:                 # slug: version  (from live audit 2026-07-08)
+  - { slug: "contact-form-7",              version: "6.1.6",     status: active }
+  - { slug: "cf7-conditional-fields",      version: "2.7.10",    status: active }
+  - { slug: "duplicator",                  version: "1.5.16.1",  status: active }
+  - { slug: "duracelltomi-google-tag-manager", version: "1.22.3", status: active }
+  - { slug: "nitropack",                   version: "1.19.8",    status: active }
+  - { slug: "wordpress-importer",          version: "0.9.5",     status: active }
+  - { slug: "insert-headers-and-footers",  version: "2.3.7",     status: active }
+  - { slug: "wpforms-lite",                version: "1.10.2.1",  status: active }
+  - { slug: "wp-mail-smtp",                version: "4.9.0",     status: active }
+  - { slug: "wp-health",                   version: "2.25.0",    status: active }
+  - { slug: "wordpress-seo",               version: "28.0",      status: active }
+  - { slug: "autoptimize",                 version: "3.1.15.1",  status: inactive }
+  - { slug: "ewww-image-optimizer",        version: "8.7.2",     status: inactive }
+  - { slug: "jetpack",                     version: "15.9.1",    status: inactive }
+  - { slug: "migrate-guru",                version: "6.28",      status: inactive }
+  - { slug: "user-registration",           version: "5.2.4",     status: inactive }

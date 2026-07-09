@@ -1,0 +1,88 @@
+---
+- name: Install WP-CLI
+  ansible.builtin.get_url:
+    url: https://raw.githubusercontent.com/wp-cli/builds/gh-pages/phar/wp-cli.phar
+    dest: /usr/local/bin/wp
+    mode: "0755"
+
+- name: Ensure docroot exists
+  ansible.builtin.file:
+    path: "{{ wp_docroot }}"
+    state: directory
+    owner: www-data
+    group: www-data
+    mode: "0755"
+
+- name: Download WordPress core
+  ansible.builtin.command:
+    cmd: "wp core download --path={{ wp_docroot }}"
+    creates: "{{ wp_docroot }}/wp-load.php"
+  become_user: www-data
+
+- name: Create wp-config (fresh salts, DB creds)
+  ansible.builtin.command:
+    cmd: >
+      wp config create --path={{ wp_docroot }}
+      --dbname={{ wp_db_name }} --dbuser={{ wp_db_user }}
+      --dbpass='{{ wp_db_password }}' --dbhost=localhost --force
+    creates: "{{ wp_docroot }}/wp-config.php"
+  become_user: www-data
+  no_log: true
+
+- name: Check whether WordPress is already installed
+  ansible.builtin.command:
+    cmd: "wp core is-installed --path={{ wp_docroot }}"
+  become_user: www-data
+  register: wp_is_installed
+  changed_when: false
+  failed_when: false
+
+# Only runs on a fresh box. When already installed the task is skipped, so its
+# args are never templated and the deploy pipeline needs no admin credentials.
+- name: Install WordPress (fresh install; DB replaced later by migrate)
+  ansible.builtin.command:
+    cmd: >
+      wp core install --path={{ wp_docroot }}
+      --url=https://{{ wp_domain }} --title='Little Wolf Digital'
+      --admin_user='{{ wp_admin_user }}' --admin_password='{{ wp_admin_password }}'
+      --admin_email='{{ wp_admin_email }}' --skip-email
+  become_user: www-data
+  no_log: true
+  when: wp_is_installed.rc != 0
+
+- name: Install/pin plugins fresh from wordpress.org
+  ansible.builtin.command:
+    cmd: "wp plugin install {{ item.slug }} --version={{ item.version }} --path={{ wp_docroot }}"
+  become_user: www-data
+  loop: "{{ wp_plugins }}"
+  register: plug
+  changed_when: "'Downloading' in plug.stdout or 'Installing' in plug.stdout"
+
+- name: Set plugin activation state
+  ansible.builtin.command:
+    cmd: "wp plugin {{ 'activate' if item.status == 'active' else 'deactivate' }} {{ item.slug }} --path={{ wp_docroot }}"
+  become_user: www-data
+  loop: "{{ wp_plugins }}"
+  register: plugstate
+  changed_when: "'Success' in plugstate.stdout"
+  failed_when: false
+
+- name: Install and activate theme (stock)
+  ansible.builtin.command:
+    cmd: "wp theme install {{ wp_theme }} --activate --path={{ wp_docroot }}"
+    creates: "{{ wp_docroot }}/wp-content/themes/{{ wp_theme }}/style.css"
+  become_user: www-data
+
+- name: Harden — disable file editor
+  ansible.builtin.command:
+    cmd: "wp config set DISALLOW_FILE_EDIT true --raw --type=constant --path={{ wp_docroot }}"
+  become_user: www-data
+  register: hardcfg
+  changed_when: "'Success' in hardcfg.stdout"
+
+- name: Correct ownership
+  ansible.builtin.file:
+    path: "{{ wp_docroot }}"
+    owner: www-data
+    group: www-data
+    recurse: true

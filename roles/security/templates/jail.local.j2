@@ -1,0 +1,17 @@
+[DEFAULT]
+ignoreip = 127.0.0.1/8 ::1{% if fail2ban_ignoreip | default('') %} {{ fail2ban_ignoreip }}{% endif %}
+
+bantime  = 1h
+findtime = 10m
+maxretry = 5
+backend  = systemd
+
+[sshd]
+enabled = true
+
+[wordpress]
+enabled  = true
+port     = http,https
+filter   = wordpress-auth
+logpath  = /var/log/apache2/*access.log
+maxretry = 5

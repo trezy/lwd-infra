@@ -1,0 +1,11 @@
+---
+- name: Provision littlewolfdigital.com WordPress platform
+  hosts: web
+  become: true
+  roles:
+    - common
+    - security
+    - mariadb
+    - php
+    - apache
+    - wordpress

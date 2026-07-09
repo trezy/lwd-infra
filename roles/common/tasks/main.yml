@@ -1,0 +1,60 @@
+---
+- name: Set timezone
+  community.general.timezone:
+    name: "{{ timezone }}"
+
+- name: Install base packages
+  ansible.builtin.apt:
+    name: [curl, rsync, unzip, ca-certificates, python3-pymysql, acl, unattended-upgrades]
+    update_cache: true
+    cache_valid_time: 3600
+    state: present
+
+- name: Create swapfile
+  ansible.builtin.command:
+    cmd: "fallocate -l {{ swap_size_mb }}M /swapfile"
+    creates: /swapfile
+  register: swapfile_created
+
+- name: Secure swapfile permissions
+  ansible.builtin.file:
+    path: /swapfile
+    mode: "0600"
+
+- name: Format swapfile
+  ansible.builtin.command:
+    cmd: mkswap /swapfile
+  when: swapfile_created is changed
+
+- name: Enable swap in fstab and activate
+  ansible.posix.mount:
+    path: none
+    src: /swapfile
+    fstype: swap
+    opts: sw
+    state: present
+
+- name: Check currently active swap
+  ansible.builtin.command:
+    cmd: swapon --show=NAME --noheadings
+  register: active_swap
+  changed_when: false
+
+- name: Activate swap now
+  ansible.builtin.command: swapon /swapfile
+  when: "'/swapfile' not in active_swap.stdout"
+
+- name: Persist swappiness
+  ansible.posix.sysctl:
+    name: vm.swappiness
+    value: "{{ swappiness }}"
+    state: present
+    reload: true
+
+- name: Enable unattended-upgrades
+  ansible.builtin.copy:
+    dest: /etc/apt/apt.conf.d/20auto-upgrades
+    content: |
+      APT::Periodic::Update-Package-Lists "1";
+      APT::Periodic::Unattended-Upgrade "1";
+    mode: "0644"

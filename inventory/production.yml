@@ -1,0 +1,7 @@
+web:
+  hosts:
+    newbox:
+      ansible_host: 167.172.157.50
+  vars:
+    ansible_user: deploy          # overridden to root at bootstrap (Task 3)
+    ansible_python_interpreter: /usr/bin/python3

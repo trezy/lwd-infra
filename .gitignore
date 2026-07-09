@@ -1,0 +1,9 @@
+*.retry
+.galaxy/
+*.pyc
+__pycache__/
+# never commit secrets or fetched content
+secrets.yml
+*.sql
+*.sql.gz
+fetched/

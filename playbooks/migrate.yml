@@ -1,0 +1,85 @@
+---
+- name: Export content from OLD (compromised) box
+  hosts: oldbox            # added to inventory at run time (see Step 2)
+  gather_facts: false
+  tasks:
+    - name: Dump database via wp-cli
+      ansible.builtin.command:
+        cmd: "sudo -u www-data wp db export /tmp/wp-migrate.sql --path={{ old_wp_path }}"
+      changed_when: true
+
+    - name: Fetch DB dump to controller
+      ansible.builtin.fetch:
+        src: /tmp/wp-migrate.sql
+        dest: "{{ playbook_dir }}/../fetched/wp-migrate.sql"
+        flat: true
+
+    - name: Archive uploads
+      ansible.builtin.command:
+        cmd: "tar czf /tmp/uploads.tgz -C {{ old_wp_path }}/wp-content uploads"
+      changed_when: true
+
+    - name: Fetch uploads archive
+      ansible.builtin.fetch:
+        src: /tmp/uploads.tgz
+        dest: "{{ playbook_dir }}/../fetched/uploads.tgz"
+        flat: true
+
+- name: Scan dump for injected payloads (controller-side)
+  hosts: localhost
+  gather_facts: false
+  become: false
+  tasks:
+    - name: Fail if DB dump contains obvious injected script/base64 eval
+      ansible.builtin.command:
+        cmd: >
+          grep -aiE "securitystats\.top|eval\(base64_decode|<script>[^<]*document\.write" {{ playbook_dir }}/../fetched/wp-migrate.sql
+      register: scan
+      failed_when: scan.rc == 0        # rc==0 means a match was FOUND -> abort
+      changed_when: false
+
+- name: Import content into NEW box
+  hosts: web
+  become: true
+  tasks:
+    - name: Copy DB dump up
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/../fetched/wp-migrate.sql"
+        dest: /tmp/wp-migrate.sql
+        mode: "0600"
+
+    - name: Import database
+      ansible.builtin.shell:
+        cmd: "sudo -u www-data wp db import /tmp/wp-migrate.sql --path={{ wp_docroot }}"
+      changed_when: true
+
+    - name: Unpack uploads
+      ansible.builtin.unarchive:
+        src: "{{ playbook_dir }}/../fetched/uploads.tgz"
+        dest: "{{ wp_docroot }}/wp-content/"
+        owner: www-data
+        group: www-data
+
+    # Benign "silence is golden" guards (index.php that just emit a 404 header) are
+    # legitimately shipped by some plugins (e.g. WPForms). Only fail on a non-index
+    # .php OR any .php under uploads containing executable/obfuscation markers.
+    - name: Scan uploads for suspicious PHP (webshells)
+      ansible.builtin.shell:
+        cmd: >
+          set -o pipefail;
+          find {{ wp_docroot }}/wp-content/uploads -name '*.php' ! -name 'index.php' -print;
+          find {{ wp_docroot }}/wp-content/uploads -name '*.php' -exec
+          grep -lEi 'eval\(|base64_decode|shell_exec|system\(|passthru|\$_(GET|POST|REQUEST)' {} +
+      register: suspicious_php
+      failed_when: suspicious_php.stdout | trim | length > 0
+      changed_when: false
+
+    - name: Fix site URL + flush (in case of https/domain)
+      ansible.builtin.command:
+        cmd: "sudo -u www-data wp {{ item }} --path={{ wp_docroot }}"
+      loop:
+        - "option update home https://{{ wp_domain }}"
+        - "option update siteurl https://{{ wp_domain }}"
+        - "cache flush"
+        - "rewrite flush --hard"     # --hard writes .htaccess so inner-page permalinks work
+      changed_when: true

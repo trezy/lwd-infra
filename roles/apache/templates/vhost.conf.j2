@@ -1,0 +1,19 @@
+<VirtualHost *:80>
+    ServerName {{ wp_domain }}
+    {% for a in wp_aliases %}ServerAlias {{ a }}
+    {% endfor %}
+    DocumentRoot {{ wp_docroot }}
+
+    <Directory {{ wp_docroot }}>
+        AllowOverride All
+        Options -Indexes +FollowSymLinks
+        Require all granted
+    </Directory>
+
+    <FilesMatch \.php$>
+        SetHandler "proxy:unix:/run/php/php{{ php_version }}-fpm.sock|fcgi://localhost"
+    </FilesMatch>
+
+    ErrorLog ${APACHE_LOG_DIR}/littlewolfdigital-error.log
+    CustomLog ${APACHE_LOG_DIR}/littlewolfdigital-access.log combined
+</VirtualHost>

@@ -1,0 +1,24 @@
+# Block xmlrpc entirely (Jetpack inactive)
+<Files "xmlrpc.php">
+    Require all denied
+</Files>
+
+# Deny direct access to sensitive files
+<FilesMatch "^(wp-config\.php|\.htaccess|\.user\.ini|readme\.html|license\.txt)$">
+    Require all denied
+</FilesMatch>
+
+# No PHP execution anywhere under uploads (anti-webshell)
+<Directory {{ wp_docroot }}/wp-content/uploads>
+    <FilesMatch "\.php$">
+        Require all denied
+    </FilesMatch>
+</Directory>
+
+# Hide dotfiles
+<DirectoryMatch "/\.(?!well-known)">
+    Require all denied
+</DirectoryMatch>
+
+ServerTokens Prod
+ServerSignature Off

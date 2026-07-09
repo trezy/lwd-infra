@@ -1,0 +1,24 @@
+---
+- name: Reconcile config + WordPress to declared state
+  hosts: web
+  become: true
+  roles:
+    - php
+    - apache
+    - wordpress          # re-runs plugin/theme install at pinned versions
+  post_tasks:
+    - name: Update WP core to latest minor (security)
+      ansible.builtin.command:
+        cmd: "sudo -u www-data wp core update --minor --path={{ wp_docroot }}"
+      register: coreup
+      changed_when: "'Success' in coreup.stdout"
+
+    - name: Obtain/renew Let's Encrypt cert (idempotent; needs DNS on this box)
+      ansible.builtin.command:
+        cmd: >
+          certbot --apache -n --agree-tos -m {{ wp_admin_email }}
+          -d {{ wp_domain }} {% for a in wp_aliases %}-d {{ a }} {% endfor %}
+          --keep-until-expiring
+      register: certbot
+      changed_when: "'Congratulations' in certbot.stdout or 'renewed' in certbot.stdout"
+      failed_when: certbot.rc != 0 and 'DNS problem' not in certbot.stderr | default('')

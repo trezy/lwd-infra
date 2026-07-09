@@ -1,0 +1,55 @@
+---
+- name: Install MariaDB server
+  ansible.builtin.apt:
+    name: [mariadb-server, mariadb-client]
+    state: present
+
+- name: Deploy low-memory tuning
+  ansible.builtin.template:
+    src: zz-tuning.cnf.j2
+    dest: /etc/mysql/mariadb.conf.d/99-tuning.cnf
+    mode: "0644"
+  notify: restart mariadb
+
+- name: Ensure MariaDB running
+  ansible.builtin.service:
+    name: mariadb
+    state: started
+    enabled: true
+
+- name: Set root password (socket auth first run)
+  community.mysql.mysql_user:
+    name: root
+    password: "{{ db_root_password }}"
+    login_unix_socket: /run/mysqld/mysqld.sock
+    state: present
+  no_log: true
+
+- name: Write root client credentials for idempotent runs
+  ansible.builtin.copy:
+    dest: /root/.my.cnf
+    content: "[client]\nuser=root\npassword={{ db_root_password }}\n"
+    mode: "0600"
+  no_log: true
+
+- name: Create WordPress database
+  community.mysql.mysql_db:
+    name: "{{ wp_db_name }}"
+    encoding: utf8mb4
+    collation: utf8mb4_unicode_ci
+    state: present
+
+- name: Create WordPress DB user
+  community.mysql.mysql_user:
+    name: "{{ wp_db_user }}"
+    host: localhost
+    password: "{{ wp_db_password }}"
+    priv: "{{ wp_db_name }}.*:ALL"
+    state: present
+  no_log: true
+
+- name: Remove anonymous users and test db
+  community.mysql.mysql_query:
+    query:
+      - "DELETE FROM mysql.user WHERE User=''"
+      - "DROP DATABASE IF EXISTS test"
